@@ -1,0 +1,44 @@
+name: render-test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Machine info
+        run: |
+          echo "cpu: $(nproc) cores"
+          free -h | head -2
+          df -h / | tail -1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Render ThreeDemo (180 frames, 1080x1920)
+        run: |
+          mkdir -p out
+          /usr/bin/time -v npx remotion render src/index.ts ThreeDemo out/three-demo.mp4 2>&1 | tee render-log.txt
+
+      - name: Probe result
+        run: |
+          ls -la out/
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,nb_frames -of default=noprint_wrappers=1 out/three-demo.mp4 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: three-demo-render
+          path: |
+            out/three-demo.mp4
+            render-log.txt
